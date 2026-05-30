@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mood Map</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #000;
+    }
+
+    /*верхушка*/
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 52px;
+      background: #000;
+      color: #fff;
+
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+
+      z-index: 2000;
+    }
+
+    /* карта*/
+    #map {
+      height: 100vh;
+      width: 100vw;
+      margin-top: 52px;
+    }
+
+    .controls {
+      position: fixed;
+      top: 62px;
+      left: 10px;
+      right: 10px;
+      max-width: 420px;
+
+      background: rgba(255,255,255,0.95);
+      padding: 12px;
+      border-radius: 12px;
+
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+
+      z-index: 1500;
+
+      box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+    }
+
+    .controls input,
+    .controls select,
+    .controls button {
+      padding: 10px;
+      font-size: 14px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+    }
+
+    .controls button {
+      background: black;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+
+    .controls button:hover {
+      opacity: 0.9;
+    }
+
+    /* мобилка*/
+    @media (max-width: 600px) {
+      .controls {
+        top: auto;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        max-width: none;
+
+        border-radius: 16px 16px 0 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="topbar">Mood Map</div>
+
+<div class="controls">
+  <select id="mood">
+    <option value="😄">😄 хорошо</option>
+    <option value="😐">😐 нейтрально</option>
+    <option value="😔">😔 грустно</option>
+    <option value="😡">😡 ужасно</option>
+  </select>
+
+  <input id="text" placeholder="как дела?" />
+
+  <button onclick="sendMood()">Отправить</button>
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+  const map = L.map('map');
+
+  let selectedLatLng = null;
+  let tempMarker = null;
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO'
+  }).addTo(map);
+
+
+  map.setView([52.37, 4.89], 13);
+
+  //  геолокация
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      map.setView([lat, lng], 15);
+
+      L.marker([lat, lng])
+        .addTo(map)
+        .bindPopup("Ты здесь");
+    });
+  }
+
+  
+  fetch('/moods')
+    .then(res => res.json())
+    .then(data => {
+      data.forEach(m => {
+        L.marker([m.lat, m.lng])
+          .addTo(map)
+          .bindPopup(`${m.mood}<br>${m.text}`);
+      });
+    });
+
+
+  map.on('click', function(e) {
+    selectedLatLng = e.latlng;
+
+    if (tempMarker) {
+      map.removeLayer(tempMarker);
+    }
+
+    tempMarker = L.marker([e.latlng.lat, e.latlng.lng])
+      .addTo(map)
+      .bindPopup("Выбрано")
+      .openPopup();
+  });
+
+
+  async function sendMood() {
+    if (!selectedLatLng) {
+      alert("Сначала кликни по карте");
+      return;
+    }
+
+    const mood = document.getElementById('mood').value;
+    const text = document.getElementById('text').value;
+
+    try {
+      const res = await fetch('/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lat: selectedLatLng.lat,
+          lng: selectedLatLng.lng,
+          mood,
+          text
+        })
+      });
+
+      if (res.ok) {
+        alert("Добавлено!");
+        location.reload();
+      } else {
+        alert("Ошибка сервера");
+      }
+      } catch (e) {
+      console.error(e);
+      alert("Ошибка запроса");
+    }
+  }
+</script>
+
+</body>
+</html>
+<button onclick="window.location='/auth/google'">
+  Login with Google
+</button>
+
+<div id="user"></div>
+
+<script>
+fetch('/me')
+  .then(r => r.json())
+  .then(u => {
+    if (u) {
+      document.getElementById('user').innerText =
+        'Logged in: ' + u.displayName;
+    }
+  });
+</script>
